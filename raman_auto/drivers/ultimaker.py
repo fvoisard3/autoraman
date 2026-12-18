@@ -18,6 +18,7 @@ from pathlib import Path
 BRIDGE_SOURCE = Path(__file__).resolve().parent.parent / "remote" / "um3_bridge.py"
 # Réponse M114 du firmware UM3 : "X:0.00Y:0.00Z:0.00E:0.00 count X:0.00Y:0.00Z:0.00"
 _POS_RE = re.compile(r"X:\s*(-?[\d.]+)\s*Y:\s*(-?[\d.]+)\s*Z:\s*(-?[\d.]+)")
+RING_ON = (13 / 255, 189 / 255, 1.0)  # bleu de l'anneau tel que griffin le règle (relevé sur l'imprimante)
 _COUNT_RE = re.compile(r"count\s+X:\s*(-?[\d.]+)\s*Y:\s*(-?[\d.]+)\s*Z:\s*(-?[\d.]+)", re.I)
 
 
@@ -176,6 +177,23 @@ class UltimakerStage:
         if pre is not None:
             self.move_to(feed=feed, **pre)
         self.move_to(feed=feed, **target)
+
+    # ------------------------------------------------------------------ lumières
+    def button_ring(self):
+        """Couleur de l'anneau du bouton (r, g, b de 0 à 1)."""
+        return tuple(float(v) for v in self.send("#RING?")[0].split())
+
+    def set_button_ring(self, on):
+        """Allume (bleu Ultimaker) ou éteint l'anneau du bouton. griffin le rallume à chaque changement d'état."""
+        r, g, b = RING_ON if on else (0.0, 0.0, 0.0)
+        self.send(f"#RING {r:.4f} {g:.4f} {b:.4f}")
+
+    def lighting(self):
+        """Éclairage intérieur (%)."""
+        return float(self.send("#LIGHT?")[0])
+
+    def set_lighting(self, percent):
+        self.send(f"#LIGHT {float(percent):.1f}")
 
     def move_by(self, dx=0.0, dy=0.0, dz=0.0, feed=None, wait=True):
         (x, y, z), _ = self.position()

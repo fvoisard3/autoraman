@@ -130,6 +130,11 @@ pendant l'exécution (Windows interdit la lecture d'un fichier HDF5 ouvert en é
 Spectromètre : centre saisi en nm ou en décalage Raman (cm⁻¹, converti avec la raie laser choisie) ;
 préréglages nommés (réseau, centre, exposition) sauvés dans `data/presets/spectrometre.json` — un préréglage
 en cm⁻¹ garde le décalage et suit la raie laser actuelle au chargement.
+Lumières de l'imprimante (2026-11-17) : anneau du bouton (LED Linux pca963x, griffin le rallume à chaque
+changement d'état) et éclairage intérieur (service griffin.led), commandes « #RING » / « #LIGHT » du pont ;
+réglées à la connexion selon `ultimaker.lights_on_connect`, puis dans le panneau Platine.
+Caméra de l'imprimante : `http://<hôte>:8080/?action=snapshot` (JPEG 800×600) — base possible d'une vue de
+navigation redressée, à reprendre avec la future platine à boîtes à puces (repères aux coins).
 
 - **Mapping** : grille rectangulaire, balayage en serpentin ou ligne par ligne, liste de points ; carte en direct (intégrale ou position d'une bande) ; temps restant estimé ; sauvegarde point par point et reprise après interruption.
 - **Répétitions** : N spectres par point (ou sur plusieurs points) → moyenne, écart-type, SNR, retrait des rayons cosmiques (comparaison entre répétitions), suivi de la puissance si le capteur est disponible.
@@ -138,6 +143,9 @@ en cm⁻¹ garde le décalage et suit la raie laser actuelle au chargement.
 Fait (2026-11-12) : outil d'analyse séparé `python run_analyse.py [fichier.h5]` (aussi bouton « Analyse des
 fichiers… » de l'interface, lancé dans un autre processus). Aucun appareil utilisé ; un fichier en cours d'écriture
 peut être relu (« Recharger »). Code dans `raman_auto/analysis/`.
+Export des spectres (2026-12-18) : tous les spectres bruts d'une acquisition vers CSV, un point par ligne ou un
+spectre par colonne ; bouton « Exporter les spectres (CSV)… » de l'outil d'analyse (lignes du capteur choisies),
+ou en lot : `python scripts/exporter_spectres.py <fichiers ou dossiers> [--disposition colonnes] [--lignes a-b]`.
 - Signal par point : puissance brute (`power_W`) ou fenêtre d'intégration Raman (aire, hauteur ou position du
   maximum ; bornes en cm⁻¹ ou nm ; fond linéaire optionnel ; lignes de caméra choisies ; division par la puissance).
 - Vues : carte (rectangles en image, lignes et points en pastilles, échelle de couleur réglable), graphique

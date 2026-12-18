@@ -31,7 +31,7 @@ ultimaker:
   # Axe Z : Z = 0 → plateau proche de la sonde ; G28 → X = Y = 0 et Z au maximum (plateau en bas).
   # z min : à fixer d'après la cote de contact plateau/sonde + marge + épaisseur d'échantillon.
   limits:
-    x: [5.0, 210.0]
+    x: [5.0, 195.0]
     y: [5.0, 210.0]
     z: [0.0, 210.0]
   # move_precise : pré-position à (cible + décalage) puis approche finale, toujours du même côté.
@@ -39,6 +39,11 @@ ultimaker:
   approach_mm: {x: -0.5, y: -0.5, z: 0.5}
   feedrate_xy_mm_min: 3000
   feedrate_z_mm_min: 600
+  # Lumières appliquées à la connexion de la platine (lumière parasite pour le Raman).
+  # button_ring : anneau du bouton (false = éteint) ; lighting_percent : éclairage intérieur, null = inchangé.
+  lights_on_connect:
+    button_ring: false
+    lighting_percent: null
 
 gui:
   # Orientation de la vue 2D de la platine, pour qu'elle corresponde à ce que voit l'opérateur.

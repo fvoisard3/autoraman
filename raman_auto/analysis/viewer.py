@@ -17,12 +17,13 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QAction, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
-    QHeaderView, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QProgressDialog, QPushButton,
+    QHeaderView, QInputDialog, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QProgressDialog, QPushButton,
     QScrollArea, QSpinBox, QSplitter, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QTabWidget, QToolBar,
     QVBoxLayout, QWidget)
 
 from ..config import PROJECT_ROOT
 from ..gui.map_layer import place_image
+from .export import LAYOUTS, default_csv_path, describe, export_spectra, free_path
 from .integration import MEASURES, Window, evaluate, grid_rect, load_windows, save_windows
 from .runfile import RunFile
 
@@ -110,6 +111,7 @@ class AnalysisWindow(QMainWindow):
         self.addToolBar(bar)
         for text, slot in (("Ouvrir…", self._choose_file), ("Recharger", self._reload),
                            ("Exporter les valeurs (CSV)…", self._export_csv),
+                           ("Exporter les spectres (CSV)…", self._export_spectra),
                            ("Exporter la vue (PNG)…", self._export_png)):
             action = QAction(text, self)
             action.triggered.connect(slot)
@@ -918,6 +920,34 @@ class AnalysisWindow(QMainWindow):
                               *(f"{v:.6f}" for v in run.position[i]), f"{dist[i]:.6f}", f"{t[i]:.3f}",
                               f"{run.power_W[i]:.6e}"] + [f"{c[i]:.6g}" for c in columns.values()])
         QMessageBox.information(self, "Export", f"{run.n} points exportés dans\n{path}")
+
+    def _export_spectra(self):
+        """Tous les spectres du fichier (lignes du capteur choisies à gauche) dans un CSV."""
+        run = self.run
+        if run is None:
+            return
+        if not run.has_images:
+            QMessageBox.information(self, "Export des spectres", "Ce fichier ne contient aucune image Raman.")
+            return
+        choices = ["Un point par ligne (Python, MATLAB, grandes cartes)",
+                   "Un spectre par colonne (Origin, Excel)"]
+        choice, ok = QInputDialog.getItem(self, "Export des spectres", "Disposition du fichier :", choices, 0, False)
+        if not ok:
+            return
+        layout = LAYOUTS[choices.index(choice)]
+        default = free_path(default_csv_path(run.path))
+        path, _ = QFileDialog.getSaveFileName(self, "Exporter les spectres", str(default), "CSV (*.csv)")
+        if not path:
+            return
+        if self._spectra() is None:  # lecture des images (barre de progression), annulable
+            return
+        rows = self._rows()
+        try:
+            export_spectra(run, path, rows, layout)
+        except OSError as e:
+            QMessageBox.warning(self, "Export des spectres", f"Écriture impossible :\n{e}")
+            return
+        QMessageBox.information(self, "Export des spectres", f"{describe(run, rows)}.\n\n{path}")
 
     def _export_png(self):
         if self.run is None:

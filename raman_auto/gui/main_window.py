@@ -8,8 +8,8 @@ import pyqtgraph as pg
 from PySide6.QtCore import QSignalBlocker, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout,
-    QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSplitter,
+    QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout,
+    QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSpinBox, QSplitter,
     QTableWidget, QTableWidgetItem, QTabWidget, QToolBar, QVBoxLayout, QWidget)
 
 from ..analysis.integration import Window, evaluate, load_windows
@@ -446,6 +446,25 @@ class MainWindow(QMainWindow):
         goto.addWidget(self.goto_xy, 1, 0, 1, 4)
         goto.addWidget(self.goto_z, 1, 4, 1, 2)
 
+        self.ring_check = QCheckBox("Anneau du bouton")
+        self.ring_check.setToolTip("L'imprimante le rallume à chaque changement d'état (erreur, message…) "
+                                   "et au redémarrage")
+        self.ring_check.clicked.connect(self._apply_ring)
+        self.light_spin = QSpinBox()
+        self.light_spin.setRange(0, 100)
+        self.light_spin.setSingleStep(10)
+        self.light_spin.setSuffix(" %")
+        self.light_spin.setKeyboardTracking(False)
+        self.light_spin.setToolTip("Éclairage intérieur de l'imprimante")
+        self.light_spin.valueChanged.connect(self._apply_lighting)
+        lights = QHBoxLayout()
+        lights.addWidget(QLabel("Lumières :"))
+        lights.addWidget(self.ring_check)
+        lights.addSpacing(12)
+        lights.addWidget(QLabel("Éclairage"))
+        lights.addWidget(self.light_spin)
+        lights.addStretch(1)
+
         top = QHBoxLayout()
         top.addWidget(self.stage_connect)
         top.addWidget(self.stage_home)
@@ -456,6 +475,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.position_label)
         layout.addLayout(jog)
         layout.addLayout(goto)
+        layout.addLayout(lights)
         return box
 
     def _build_spectro_panel(self):
@@ -677,6 +697,8 @@ class MainWindow(QMainWindow):
         can_move = connected and self.homed and not busy
         for widget in self.jog_buttons + [self.goto_xy, self.goto_z]:
             widget.setEnabled(can_move)
+        for widget in (self.ring_check, self.light_spin):
+            widget.setEnabled(connected and not busy)
         if not connected:
             status = "Déconnectée"
         elif self.runner is not None:
@@ -700,7 +722,46 @@ class MainWindow(QMainWindow):
     def _job_stage_connect(self):
         stage = SimStage(self.ucfg) if self.simulate else UltimakerStage(self.ucfg)
         stage.connect()
-        return stage, stage.position()
+        lights = None
+        try:
+            wanted = self.ucfg.get("lights_on_connect", {})
+            if wanted.get("button_ring") is not None:
+                stage.set_button_ring(bool(wanted["button_ring"]))
+            if wanted.get("lighting_percent") is not None:
+                stage.set_lighting(wanted["lighting_percent"])
+            lights = self._read_lights(stage)
+        except Exception as e:  # les lumières ne doivent pas empêcher d'utiliser la platine
+            lights = {"error": str(e)}
+        return stage, stage.position(), lights
+
+    @staticmethod
+    def _read_lights(stage):
+        return {"ring": any(v > 0 for v in stage.button_ring()), "lighting": stage.lighting()}
+
+    def _show_lights(self, lights):
+        if not lights or "error" in lights:
+            return
+        with QSignalBlocker(self.ring_check):
+            self.ring_check.setChecked(lights["ring"])
+        with QSignalBlocker(self.light_spin):
+            self.light_spin.setValue(int(round(lights["lighting"])))
+
+    def _lights_job(self, action):
+        stage = self.stage
+
+        def job():
+            action(stage)
+            return self._read_lights(stage)
+
+        self.stage_thread.submit("lights", job)
+
+    def _apply_ring(self, on):
+        if self.stage is not None:
+            self._lights_job(lambda s: s.set_button_ring(on))
+
+    def _apply_lighting(self, percent):
+        if self.stage is not None:
+            self._lights_job(lambda s: s.set_lighting(percent))
 
     def _stage_job(self, tag, action):
         stage = self.stage
@@ -750,9 +811,16 @@ class MainWindow(QMainWindow):
         if tag.startswith("scan_"):  # géré par ScanRunner ; on affiche seulement la position
             self._show_position(result)
             return
-        if tag == "connect":
-            self.stage, reading = result
+        if tag == "lights":
+            self._show_lights(result)
+            self.log(f"Lumières de l'imprimante : anneau {'allumé' if result['ring'] else 'éteint'}, "
+                     f"éclairage {result['lighting']:.0f} %.")
+        elif tag == "connect":
+            self.stage, reading, lights = result
             self._show_position(reading)
+            self._show_lights(lights)
+            if lights and "error" in lights:
+                self.log(f"Lumières de l'imprimante non réglées : {lights['error']}")
             # Tant que le homing n'a pas été fait, le firmware rapporte exactement (0, 0, 0)
             self.homed = any(abs(v) > NEAR_ZERO_MM for v in reading[0])
             self.log("Platine connectée." + ("" if self.homed else " Homing requis."))

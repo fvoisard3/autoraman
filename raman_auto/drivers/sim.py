@@ -58,6 +58,8 @@ class SimStage(UltimakerStage):
     def __init__(self, ucfg):
         super().__init__(ucfg)
         self._pos = {"X": 0.0, "Y": 0.0, "Z": 0.0}
+        self._ring = [13 / 255, 189 / 255, 1.0]
+        self._light = 100.0
 
     def connect(self, ready_timeout=30.0):
         return self
@@ -66,6 +68,16 @@ class SimStage(UltimakerStage):
         WORLD.position = None
 
     def send(self, gcode, timeout=None):
+        if gcode.startswith("#RING?"):
+            return [" ".join(f"{v:.4f}" for v in self._ring)]
+        if gcode.startswith("#RING "):
+            self._ring = [float(v) for v in gcode.split()[1:]]
+            return []
+        if gcode.startswith("#LIGHT?"):
+            return [f"{self._light:.1f}"]
+        if gcode.startswith("#LIGHT "):
+            self._light = float(gcode.split()[1])
+            return []
         if gcode.startswith("G0"):
             # Comme le firmware : X et Y sur des pas moteur de 12,5 µm (80 pas/mm) ; M114 lu à 0,01 mm.
             words = {ax: (round(float(v) * 80) / 80 if ax in "XY" else float(v))
